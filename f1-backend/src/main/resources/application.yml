@@ -1,0 +1,35 @@
+
+server:
+  port: 8080
+
+spring:
+  datasource:
+    url: jdbc:mysql://localhost:3306/f1_race_control?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai
+    username: root
+    password: yourpassword
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      id-type: auto
+
+# JWT configuration
+jwt:
+  secret: F1RaceManagementSecretKey2024!@#$%^&*
+  expire: 86400000   # 24 hours (milliseconds)
+
+# SpringDoc OpenAPI
+# DeepSeek AI config
+deepseek:
+  api-key: sk-yourAPIkey
+  api-url: https://api.deepseek.com/v1/chat/completions
+  model: deepseek-chat
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+  api-docs:
+    path: /v3/api-docs

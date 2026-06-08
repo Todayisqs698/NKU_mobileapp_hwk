@@ -1,0 +1,2 @@
+# Obfuscation rules for release builds
+# Currently disabled in build-profile.json5

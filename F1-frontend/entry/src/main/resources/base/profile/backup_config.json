@@ -1,0 +1,6 @@
+{
+  "allowToBackupRestore": true,
+  "includes": [
+    "data/preferences/f1_race_control_prefs"
+  ]
+}
