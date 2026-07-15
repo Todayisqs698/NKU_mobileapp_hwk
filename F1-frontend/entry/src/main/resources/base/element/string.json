@@ -1,0 +1,7 @@
+{
+  "string": [
+    { "name": "module_desc", "value": "F1 Race Control Entry Module" },
+    { "name": "EntryAbility_desc", "value": "F1 Race Management" },
+    { "name": "EntryAbility_label", "value": "F1 Race Control" }
+  ]
+}

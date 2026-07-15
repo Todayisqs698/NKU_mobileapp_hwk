@@ -1,0 +1,651 @@
+import { MainPage } from './MainPage';
+import { PublicApi } from '../api/PublicApi';
+import { AdminApi } from '../api/AdminApi';
+import { RaceInfo, RaceResult } from '../model/RaceModel';
+import { DriverVO } from '../model/DriverModel';
+import { Team } from '../model/TeamModel';
+import { DriverStanding } from '../model/StandingsModel';
+import { TeamStanding } from '../model/TeamModel';
+import {
+  RaceDetailData, TeamDetailData, DriverDetailData, DriverResultItem,
+  StandingsPageData, AdminTeamItem, AdminTrackItem, AdminRaceItem
+} from '../model/ResponseData';
+
+// ── Route param helpers ──
+let _pendingRaceId: number = 0;
+let _pendingTeamId: number = 0;
+let _pendingDriverId: number = 0;
+
+export function navigateToRaceDetail(stack: NavPathStack, gpId: number): void {
+  _pendingRaceId = gpId;
+  stack.pushPathByName('RaceDetail', null);
+}
+export function navigateToTeamDetail(stack: NavPathStack, teamId: number): void {
+  _pendingTeamId = teamId;
+  stack.pushPathByName('TeamDetail', null);
+}
+export function navigateToDriverDetail(stack: NavPathStack, driverId: number): void {
+  _pendingDriverId = driverId;
+  stack.pushPathByName('DriverDetail', null);
+}
+
+const ADMIN_TABS: string[] = ['teams', 'tracks', 'races'];
+
+// ── 通用返回条 @Builder ──
+@Builder
+function BackBar(title: string, stack: NavPathStack) {
+  Row() {
+    Text('←')
+      .fontSize(20).fontColor(COLOR_F1_RED).fontWeight(FontWeight.Bold)
+      .padding({ left: 4, right: 12, top: 8, bottom: 8 })
+      .onClick(() => { stack.pop(); })
+    Text(title)
+      .fontSize(FONT_LG).fontWeight(FontWeight.Bold)
+      .fontColor(COLOR_TEXT_PRIMARY).letterSpacing(1.5)
+    Blank()
+  }
+  .width('100%').height(48)
+  .backgroundColor(COLOR_BG)
+}
+
+// ── Design Tokens: Paddock Premium ──
+const COLOR_BG           = '#0A0A0C';
+const COLOR_SURFACE_1    = '#111114';
+const COLOR_SURFACE_2    = '#18181D';
+const COLOR_SURFACE_3    = '#22222A';
+const COLOR_F1_RED       = '#E10600';
+const COLOR_F1_RED_DIM   = '#1A0600';
+const COLOR_F1_RED_BORDER = '#3D0A00';
+const COLOR_GOLD   = '#FFD600';
+const COLOR_SILVER = '#C4C4C8';
+const COLOR_BRONZE = '#CD7F32';
+const COLOR_TEXT_PRIMARY  = '#F0F0F2';
+const COLOR_TEXT_SECONDARY = '#909098';
+const COLOR_TEXT_TERTIARY = '#60606A';
+const COLOR_BORDER        = '#2A2A36';
+const RADIUS_SM  = 8;
+const RADIUS_MD  = 12;
+const FONT_XS = 10;
+const FONT_SM = 12;
+const FONT_MD = 14;
+const FONT_LG = 16;
+const FONT_XL = 20;
+const FONT_2XL = 24;
+
+function rankColor(rank: number): string {
+  if (rank === 1) return COLOR_GOLD;
+  if (rank === 2) return COLOR_SILVER;
+  if (rank === 3) return COLOR_BRONZE;
+  return COLOR_TEXT_SECONDARY;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// 1. MainPage Builder
+// ═══════════════════════════════════════════════════════════════════
+@Builder
+export function MainPageBuilder() {
+  NavDestination() {
+    MainPage()
+  }
+  .hideTitleBar(true)
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// 2. RaceDetail Builder
+// ═══════════════════════════════════════════════════════════════════
+@Component
+struct RaceDetailComponent {
+  @Consume('pageStack') pageStack: NavPathStack;
+  @State race: RaceInfo | undefined = undefined;
+  @State results: RaceResult[] = [];
+  @State isLoading: boolean = true;
+  gpId: number = _pendingRaceId;
+
+
+  async load(): Promise<void> {
+    this.isLoading = true;
+    try {
+      const res = await PublicApi.getRaceById(this.gpId);
+      if (res.code === 200 && res.data) {
+        const data: RaceDetailData = res.data;
+        this.race = data.race || undefined;
+        this.results = data.results || [];
+      }
+    } finally {
+      this.isLoading = false;
+    }
+  }
+
+  build() {
+    NavDestination() {
+      Column() {
+        BackBar('RACE DETAIL', this.pageStack)
+        if (this.isLoading) {
+          Column({ space: 14 }) {
+            LoadingProgress().width(28).height(28).color(COLOR_F1_RED)
+            Text('LOADING').fontSize(FONT_XS).letterSpacing(2).fontColor(COLOR_TEXT_TERTIARY)
+          }
+          .width('100%').layoutWeight(1).justifyContent(FlexAlign.Center)
+        } else if (this.race != null) {
+          Scroll() {
+            Column({ space: 16 }) {
+              Column({ space: 8 }) {
+                Text(this.race!.gpName)
+                  .fontSize(FONT_2XL).fontWeight(FontWeight.Bold)
+                  .fontColor(COLOR_TEXT_PRIMARY).letterSpacing(1)
+                Row({ space: 12 }) {
+                  Text(this.race!.trackCity).fontSize(13).fontColor(COLOR_TEXT_SECONDARY)
+                  Text('·').fontColor(COLOR_BORDER)
+                  Text(this.race!.gpDate).fontSize(13).fontColor(COLOR_TEXT_SECONDARY)
+                  Text('·').fontColor(COLOR_BORDER)
+                  Text(`${this.race!.gpLaps} LAPS`)
+                    .fontSize(13).fontWeight(FontWeight.Bold).fontColor(COLOR_F1_RED)
+                }
+              }
+              .width('100%').alignItems(HorizontalAlign.Start)
+              .padding(16).backgroundColor(COLOR_SURFACE_2).borderRadius(RADIUS_MD)
+              .border({ width: { top: 3, left: 0, right: 0, bottom: 0 }, color: COLOR_F1_RED, radius: RADIUS_MD })
+
+              Text('RACE RESULTS')
+                .fontSize(FONT_XS).fontWeight(FontWeight.Bold).letterSpacing(2)
+                .fontColor(COLOR_TEXT_TERTIARY).padding({ left: 4 })
+
+              List({ space: 4 }) {
+                ForEach(this.results, (item: RaceResult, index: number) => {
+                  ListItem() {
+                    Row() {
+                      Text(`P${index + 1}`)
+                        .fontSize(FONT_LG).fontWeight(FontWeight.Bold)
+                        .fontColor(rankColor(index + 1)).width(40)
+
+                      Column({ space: 2 }) {
+                        Text(item.driverName)
+                          .fontSize(15).fontWeight(FontWeight.Medium).fontColor(COLOR_TEXT_PRIMARY)
+                        Text(`#${item.driverNum}  ${item.teamName}`)
+                          .fontSize(11).fontColor(COLOR_TEXT_TERTIARY)
+                      }
+                      .alignItems(HorizontalAlign.Start).layoutWeight(1)
+
+                      Column({ space: 1 }) {
+                        Text(`${item.resultPoints}`)
+                          .fontSize(18).fontWeight(FontWeight.Bold).fontColor(COLOR_F1_RED)
+                        Text('PTS').fontSize(9).fontColor(COLOR_TEXT_TERTIARY).letterSpacing(1)
+                      }
+                      .alignItems(HorizontalAlign.Center).width(48)
+
+                      if (item.fastestLap) {
+                        Text('⏱').fontSize(14).fontColor(COLOR_F1_RED).margin({ left: 4 })
+                      }
+                    }
+                    .width('100%').height(56)
+                    .padding({ left: 12, right: 12 })
+                    .backgroundColor(COLOR_SURFACE_2).borderRadius(RADIUS_SM)
+                  }
+                })
+              }.width('100%')
+            }
+            .width('100%').padding({ left: 16, right: 16, top: 16, bottom: 24 })
+          }
+          .width('100%').layoutWeight(1)
+        } else {
+          Column({ space: 12 }) {
+            Text('NO DATA').fontSize(FONT_SM).fontColor(COLOR_TEXT_TERTIARY).letterSpacing(2)
+          }
+          .width('100%').layoutWeight(1).justifyContent(FlexAlign.Center)
+        }
+      }
+      .width('100%').height('100%').backgroundColor(COLOR_BG)
+    }
+    .hideTitleBar(true)
+    .onAppear(() => { if (this.gpId > 0) { this.load(); } })
+  }
+}
+
+@Builder
+export function RaceDetailBuilder() {
+  RaceDetailComponent()
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// 3. TeamDetail Builder
+// ═══════════════════════════════════════════════════════════════════
+@Component
+struct TeamDetailComponent {
+  @Consume('pageStack') pageStack: NavPathStack;
+  @State team: Team | undefined = undefined;
+  @State drivers: DriverVO[] = [];
+  @State isLoading: boolean = true;
+  teamId: number = _pendingTeamId;
+
+  aboutToAppear(): void { if (this.teamId > 0) { this.load(); } }
+
+  async load(): Promise<void> {
+    this.isLoading = true;
+    try {
+      const res = await PublicApi.getTeamById(this.teamId);
+      if (res.code === 200 && res.data) {
+        const data: TeamDetailData = res.data;
+        this.team = data.team || undefined;
+        this.drivers = data.drivers || [];
+      }
+    } finally {
+      this.isLoading = false;
+    }
+  }
+
+  build() {
+    NavDestination() {
+      if (this.isLoading) {
+        Column({ space: 14 }) {
+          LoadingProgress().width(28).height(28).color(COLOR_F1_RED)
+          Text('LOADING').fontSize(FONT_XS).letterSpacing(2).fontColor(COLOR_TEXT_TERTIARY)
+        }
+        .width('100%').height('100%').backgroundColor(COLOR_BG).justifyContent(FlexAlign.Center)
+      } else if (this.team != null) {
+        Scroll() {
+          Column({ space: 16 }) {
+            Column({ space: 6 }) {
+              Text(this.team!.teamName)
+                .fontSize(FONT_2XL).fontWeight(FontWeight.Bold)
+                .fontColor(COLOR_TEXT_PRIMARY).letterSpacing(1)
+              Text(`Team Principal: ${this.team!.teamLeader}`)
+                .fontSize(13).fontColor(COLOR_TEXT_SECONDARY)
+              Text(`HQ: ${this.team!.teamAddress}`)
+                .fontSize(FONT_SM).fontColor(COLOR_TEXT_TERTIARY)
+            }
+            .width('100%').alignItems(HorizontalAlign.Start)
+            .padding(16).backgroundColor(COLOR_SURFACE_2).borderRadius(RADIUS_MD)
+            .border({ width: { top: 3, left: 0, right: 0, bottom: 0 }, color: COLOR_F1_RED, radius: RADIUS_MD })
+
+            Text('DRIVERS')
+              .fontSize(FONT_XS).fontWeight(FontWeight.Bold).letterSpacing(2)
+              .fontColor(COLOR_TEXT_TERTIARY).padding({ left: 4 })
+
+            List({ space: 4 }) {
+              ForEach(this.drivers, (d: DriverVO) => {
+                ListItem() {
+                  Row() {
+                    Column({ space: 2 }) {
+                      Text(d.driverName)
+                        .fontSize(FONT_LG).fontWeight(FontWeight.Medium).fontColor(COLOR_TEXT_PRIMARY)
+                      Text(`#${d.driverNum}  ${d.driverNation}  ${d.driverType}`)
+                        .fontSize(11).fontColor(COLOR_TEXT_TERTIARY)
+                    }
+                    .alignItems(HorizontalAlign.Start).layoutWeight(1)
+                    Text('›').fontSize(18).fontColor(COLOR_TEXT_TERTIARY).opacity(0.4)
+                  }
+                  .width('100%').height(56)
+                  .padding({ left: 12, right: 16 })
+                  .backgroundColor(COLOR_SURFACE_2).borderRadius(RADIUS_SM)
+                  .onClick(() => { navigateToDriverDetail(this.pageStack, d.driverId); })
+                }
+              })
+            }.width('100%')
+          }
+          .width('100%').padding({ left: 16, right: 16, top: 16, bottom: 24 })
+        }
+        .width('100%').height('100%').backgroundColor(COLOR_BG)
+      } else {
+        Column({ space: 12 }) {
+          Text('NO DATA').fontSize(FONT_SM).fontColor(COLOR_TEXT_TERTIARY).letterSpacing(2)
+        }
+        .width('100%').height('100%').backgroundColor(COLOR_BG).justifyContent(FlexAlign.Center)
+      }
+    }
+    .title(this.team != null ? this.team!.teamName : 'TEAM DETAIL')
+    .backgroundColor(COLOR_BG)
+    .onAppear(() => { if (this.teamId > 0) { this.load(); } })
+  }
+}
+
+@Builder
+export function TeamDetailBuilder() {
+  TeamDetailComponent()
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// 4. DriverDetail Builder
+// ═══════════════════════════════════════════════════════════════════
+@Component
+struct DriverDetailComponent {
+  @Consume('pageStack') pageStack: NavPathStack;
+  @State driver: DriverVO | undefined = undefined;
+  @State results: DriverResultItem[] = [];
+  @State isLoading: boolean = true;
+  driverId: number = _pendingDriverId;
+
+  aboutToAppear(): void { if (this.driverId > 0) { this.load(); } }
+
+  async load(): Promise<void> {
+    this.isLoading = true;
+    try {
+      const res = await PublicApi.getDriverById(this.driverId);
+      if (res.code === 200 && res.data) {
+        const data: DriverDetailData = res.data;
+        this.driver = data.driver || undefined;
+        this.results = data.results || [];
+      }
+    } finally {
+      this.isLoading = false;
+    }
+  }
+
+  build() {
+    NavDestination() {
+      if (this.isLoading) {
+        Column({ space: 14 }) {
+          LoadingProgress().width(28).height(28).color(COLOR_F1_RED)
+          Text('LOADING').fontSize(FONT_XS).letterSpacing(2).fontColor(COLOR_TEXT_TERTIARY)
+        }
+        .width('100%').height('100%').backgroundColor(COLOR_BG).justifyContent(FlexAlign.Center)
+      } else if (this.driver != null) {
+        Scroll() {
+          Column({ space: 16 }) {
+            Column({ space: 6 }) {
+              Row() {
+                Text(`${this.driver!.driverName}`)
+                  .fontSize(FONT_2XL).fontWeight(FontWeight.Bold).fontColor(COLOR_TEXT_PRIMARY)
+                Blank()
+                Text(`#${this.driver!.driverNum}`)
+                  .fontSize(32).fontWeight(FontWeight.Bold).fontColor(COLOR_F1_RED)
+              }.width('100%')
+
+              Row({ space: 12 }) {
+                Text(this.driver!.driverNation).fontSize(13).fontColor(COLOR_TEXT_SECONDARY)
+                Text(`Age ${this.driver!.driverAge}`).fontSize(13).fontColor(COLOR_TEXT_SECONDARY)
+                Text(this.driver!.driverType)
+                  .fontSize(13).fontWeight(FontWeight.Bold).fontColor(COLOR_F1_RED)
+              }
+
+              Divider().color(COLOR_BORDER).strokeWidth(0.5)
+
+              Row({ space: 16 }) {
+                Text(`Team: ${this.driver!.teamName}`).fontSize(13).fontColor(COLOR_TEXT_PRIMARY)
+                if (this.driver!.driverSalary) {
+                  Text(`Salary: ${this.driver!.driverSalary}M`).fontSize(13).fontColor(COLOR_TEXT_TERTIARY)
+                }
+              }
+            }
+            .width('100%').padding(16)
+            .backgroundColor(COLOR_SURFACE_2).borderRadius(RADIUS_MD)
+            .border({ width: { top: 3, left: 0, right: 0, bottom: 0 }, color: COLOR_F1_RED, radius: RADIUS_MD })
+
+            if (this.results.length > 0) {
+              Text('RACE HISTORY')
+                .fontSize(FONT_XS).fontWeight(FontWeight.Bold).letterSpacing(2)
+                .fontColor(COLOR_TEXT_TERTIARY).padding({ left: 4 })
+
+              List({ space: 4 }) {
+                ForEach(this.results, (result: DriverResultItem) => {
+                  ListItem() {
+                    Row() {
+                      Text(`P${result.resultRank}`)
+                        .fontSize(FONT_MD).fontWeight(FontWeight.Bold)
+                        .fontColor(rankColor(result.resultRank)).width(36)
+
+                      Column({ space: 2 }) {
+                        Text(`${result.gpName}`).fontSize(13).fontColor(COLOR_TEXT_PRIMARY)
+                        Text(`${result.gpDate}`).fontSize(11).fontColor(COLOR_TEXT_TERTIARY)
+                      }
+                      .alignItems(HorizontalAlign.Start).layoutWeight(1)
+
+                      Text(`${result.resultPoints} PTS`)
+                        .fontSize(FONT_MD).fontWeight(FontWeight.Bold).fontColor(COLOR_F1_RED)
+                    }
+                    .width('100%').height(48)
+                    .padding({ left: 12, right: 12 })
+                    .backgroundColor(COLOR_SURFACE_2).borderRadius(RADIUS_SM)
+                  }
+                })
+              }.width('100%')
+            }
+          }
+          .width('100%').padding({ left: 16, right: 16, top: 16, bottom: 24 })
+        }
+        .width('100%').height('100%').backgroundColor(COLOR_BG)
+      } else {
+        Column({ space: 12 }) {
+          Text('NO DATA').fontSize(FONT_SM).fontColor(COLOR_TEXT_TERTIARY).letterSpacing(2)
+        }
+        .width('100%').height('100%').backgroundColor(COLOR_BG).justifyContent(FlexAlign.Center)
+      }
+    }
+    .title(this.driver != null ? `#${this.driver!.driverNum} ${this.driver!.driverName}` : 'DRIVER DETAIL')
+    .backgroundColor(COLOR_BG)
+    .onAppear(() => { if (this.driverId > 0) { this.load(); } })
+  }
+}
+
+@Builder
+export function DriverDetailBuilder() {
+  DriverDetailComponent()
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// 5. StandingsPage Builder
+// ═══════════════════════════════════════════════════════════════════
+@Component
+struct StandingsPageComponent {
+  @Consume('pageStack') pageStack: NavPathStack;
+  @State driverStandings: DriverStanding[] = [];
+  @State teamStandings: TeamStanding[] = [];
+  @State isLoading: boolean = true;
+
+  aboutToAppear(): void {
+    this.load();
+  }
+
+  async load(): Promise<void> {
+    this.isLoading = true;
+    try {
+      const res = await PublicApi.getStandings(2024);
+      if (res.code === 200 && res.data) {
+        const data: StandingsPageData = res.data;
+        this.driverStandings = data.driverStandings || [];
+        this.teamStandings = data.teamStandings || [];
+      }
+    } finally {
+      this.isLoading = false;
+    }
+  }
+
+  build() {
+    NavDestination() {
+      if (this.isLoading) {
+        Column({ space: 14 }) {
+          LoadingProgress().width(28).height(28).color(COLOR_F1_RED)
+          Text('LOADING').fontSize(FONT_XS).letterSpacing(2).fontColor(COLOR_TEXT_TERTIARY)
+        }
+        .width('100%').height('100%').backgroundColor(COLOR_BG).justifyContent(FlexAlign.Center)
+      } else {
+        Scroll() {
+          Column({ space: 16 }) {
+            Text('DRIVER STANDINGS')
+              .fontSize(FONT_XS).fontWeight(FontWeight.Bold).letterSpacing(2)
+              .fontColor(COLOR_TEXT_TERTIARY).padding({ left: 4 })
+
+            List({ space: 3 }) {
+              ForEach(this.driverStandings, (item: DriverStanding, index: number) => {
+                ListItem() {
+                  Row() {
+                    Text(`${index + 1}`)
+                      .fontSize(18).fontWeight(FontWeight.Bold)
+                      .fontColor(rankColor(index + 1)).width(36)
+                    Column({ space: 1 }) {
+                      Text(item.driverName).fontSize(FONT_MD).fontColor(COLOR_F1_RED)
+                      Text(`#${item.driverNum}  ${item.teamName}`)
+                        .fontSize(11).fontColor(COLOR_TEXT_TERTIARY)
+                    }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+                    Column({ space: 1 }) {
+                      Text(`${item.totalPoints}`).fontSize(18).fontWeight(FontWeight.Bold)
+                        .fontColor(COLOR_F1_RED)
+                      Text(`${item.wins} wins`).fontSize(FONT_XS).fontColor(COLOR_TEXT_TERTIARY)
+                    }.alignItems(HorizontalAlign.Center).width(56)
+                  }
+                  .width('100%').height(52)
+                  .padding({ left: 12, right: 12 })
+                  .backgroundColor(COLOR_SURFACE_2).borderRadius(6)
+                }
+              })
+            }.width('100%')
+
+            Text('CONSTRUCTOR STANDINGS')
+              .fontSize(FONT_XS).fontWeight(FontWeight.Bold).letterSpacing(2)
+              .fontColor(COLOR_TEXT_TERTIARY).padding({ left: 4, top: 12 })
+
+            List({ space: 3 }) {
+              ForEach(this.teamStandings, (item: TeamStanding, index: number) => {
+                ListItem() {
+                  Row() {
+                    Text(`${index + 1}`).fontSize(18).fontWeight(FontWeight.Bold)
+                      .fontColor(rankColor(index + 1)).width(36)
+                    Text(`${item.teamName}`).fontSize(FONT_MD).fontColor(COLOR_TEXT_PRIMARY).layoutWeight(1)
+                    Text(`${item.totalPoints} PTS`).fontSize(FONT_LG).fontWeight(FontWeight.Bold)
+                      .fontColor(COLOR_F1_RED)
+                  }
+                  .width('100%').height(44)
+                  .padding({ left: 12, right: 12 })
+                  .backgroundColor(COLOR_SURFACE_2).borderRadius(6)
+                }
+              })
+            }.width('100%')
+          }
+          .width('100%').padding({ left: 16, right: 16, top: 16, bottom: 24 })
+        }
+        .width('100%').height('100%').backgroundColor(COLOR_BG)
+      }
+    }
+    .title('CHAMPIONSHIP STANDINGS')
+    .backgroundColor(COLOR_BG)
+    .onAppear(() => { this.load(); })
+  }
+}
+
+@Builder
+export function StandingsPageBuilder() {
+  StandingsPageComponent()
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// 6. AdminPanel Builder
+// ═══════════════════════════════════════════════════════════════════
+@Component
+struct AdminPanelComponent {
+  @Consume('pageStack') pageStack: NavPathStack;
+  @State activeTab: string = 'teams';
+  @State teams: AdminTeamItem[] = [];
+  @State tracks: AdminTrackItem[] = [];
+  @State races: AdminRaceItem[] = [];
+  @State isLoading: boolean = true;
+
+  aboutToAppear(): void {
+    this.loadData();
+  }
+
+  async loadData(): Promise<void> {
+    this.isLoading = true;
+    try {
+      const results = await Promise.all([
+        AdminApi.getTeams(), AdminApi.getTracks(), AdminApi.getRaces()
+      ]);
+      const tRes = results[0];
+      const trRes = results[1];
+      const rRes = results[2];
+      if (tRes.code === 200 && tRes.data) { this.teams = tRes.data; }
+      if (trRes.code === 200 && trRes.data) { this.tracks = trRes.data; }
+      if (rRes.code === 200 && rRes.data) { this.races = rRes.data; }
+    } finally {
+      this.isLoading = false;
+    }
+  }
+
+  build() {
+    NavDestination() {
+      Column() {
+        // Sub-tab bar with underline indicator
+        Row() {
+          ForEach(ADMIN_TABS, (tab: string) => {
+            Text(tab.toUpperCase())
+              .fontSize(FONT_SM).fontWeight(FontWeight.Bold).letterSpacing(1.5)
+              .fontColor(this.activeTab === tab ? COLOR_F1_RED : COLOR_TEXT_TERTIARY)
+              .padding({ left: 16, right: 16, top: 10, bottom: 10 })
+              .border({
+                width: { bottom: 2 },
+                color: this.activeTab === tab ? COLOR_F1_RED : 'transparent'
+              })
+              .onClick(() => { this.activeTab = tab; })
+          })
+        }
+        .width('100%').backgroundColor(COLOR_SURFACE_1)
+
+        Divider().strokeWidth(0.5).color(COLOR_BORDER)
+
+        if (this.isLoading) {
+          Column({ space: 14 }) {
+            LoadingProgress().width(28).height(28).color(COLOR_F1_RED)
+            Text('LOADING').fontSize(FONT_XS).letterSpacing(2).fontColor(COLOR_TEXT_TERTIARY)
+          }
+          .width('100%').layoutWeight(1).justifyContent(FlexAlign.Center)
+        } else {
+          Scroll() {
+            Column({ space: 4 }) {
+              if (this.activeTab === 'teams') {
+                ForEach(this.teams, (item: AdminTeamItem) => {
+                  Row() {
+                    Text(item.teamName)
+                      .fontSize(FONT_MD).fontColor(COLOR_TEXT_PRIMARY).layoutWeight(1)
+                    Text(item.teamLeader)
+                      .fontSize(11).fontColor(COLOR_TEXT_TERTIARY)
+                    Text('›').fontSize(FONT_LG).fontColor(COLOR_TEXT_TERTIARY).opacity(0.4).margin({ left: 8 })
+                  }
+                  .width('100%').height(48)
+                  .padding({ left: 16, right: 12 })
+                  .backgroundColor(COLOR_SURFACE_2).borderRadius(RADIUS_SM)
+                })
+              }
+              if (this.activeTab === 'tracks') {
+                ForEach(this.tracks, (item: AdminTrackItem) => {
+                  Row() {
+                    Text(item.trackName)
+                      .fontSize(FONT_MD).fontColor(COLOR_TEXT_PRIMARY).layoutWeight(1)
+                    Text(`${item.trackCity}  ${item.trackLength}km`)
+                      .fontSize(11).fontColor(COLOR_TEXT_TERTIARY)
+                  }
+                  .width('100%').height(48)
+                  .padding({ left: 16, right: 12 })
+                  .backgroundColor(COLOR_SURFACE_2).borderRadius(RADIUS_SM)
+                })
+              }
+              if (this.activeTab === 'races') {
+                ForEach(this.races, (item: AdminRaceItem) => {
+                  Row() {
+                    Text(item.gpName)
+                      .fontSize(FONT_MD).fontColor(COLOR_TEXT_PRIMARY).layoutWeight(1)
+                    Text(`S${item.gpSeason}`)
+                      .fontSize(11).fontWeight(FontWeight.Bold).fontColor(COLOR_F1_RED).width(40)
+                    Text('›').fontSize(FONT_LG).fontColor(COLOR_TEXT_TERTIARY).opacity(0.4).margin({ left: 8 })
+                  }
+                  .width('100%').height(48)
+                  .padding({ left: 16, right: 12 })
+                  .backgroundColor(COLOR_SURFACE_2).borderRadius(RADIUS_SM)
+                  .onClick(() => { navigateToRaceDetail(this.pageStack, item.gpId); })
+                })
+              }
+            }
+            .width('100%').padding({ left: 16, right: 16, top: 8, bottom: 24 })
+          }
+          .layoutWeight(1).scrollBar(BarState.Off)
+        }
+      }
+      .width('100%').height('100%').backgroundColor(COLOR_BG)
+    }
+    .title('ADMIN PANEL')
+    .backgroundColor(COLOR_BG)
+    .onAppear(() => { this.loadData(); })
+  }
+}
+
+@Builder
+export function AdminPanelBuilder() {
+  AdminPanelComponent()
+}

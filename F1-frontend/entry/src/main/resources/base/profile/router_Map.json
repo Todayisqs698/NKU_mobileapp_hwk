@@ -1,0 +1,44 @@
+{
+  "routerMap": [
+    {
+      "name": "MainPage",
+      "pageSourceFile": "src/main/ets/view/Pagemap.ets",
+      "buildFunction": "MainPageBuilder"
+    },
+    {
+      "name": "RaceDetail",
+      "pageSourceFile": "src/main/ets/view/Pagemap.ets",
+      "buildFunction": "RaceDetailBuilder"
+    },
+    {
+      "name": "TeamDetail",
+      "pageSourceFile": "src/main/ets/view/Pagemap.ets",
+      "buildFunction": "TeamDetailBuilder"
+    },
+    {
+      "name": "DriverDetail",
+      "pageSourceFile": "src/main/ets/view/Pagemap.ets",
+      "buildFunction": "DriverDetailBuilder"
+    },
+    {
+      "name": "StandingsPage",
+      "pageSourceFile": "src/main/ets/view/Pagemap.ets",
+      "buildFunction": "StandingsPageBuilder"
+    },
+    {
+      "name": "AdminPanel",
+      "pageSourceFile": "src/main/ets/view/Pagemap.ets",
+      "buildFunction": "AdminPanelBuilder"
+    },
+    {
+      "name": "ForumDetail",
+      "pageSourceFile": "src/main/ets/view/Pagemap.ets",
+      "buildFunction": "ForumDetailBuilder"
+    },
+    {
+      "name": "ChartView",
+      "pageSourceFile": "src/main/ets/view/Pagemap.ets",
+      "buildFunction": "ChartViewBuilder"
+    }
+  ]
+}
